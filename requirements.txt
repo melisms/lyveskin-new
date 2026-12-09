@@ -19,3 +19,4 @@ redis==8.2.0
 django-redis==7.0.0
 rapidfuzz
 whitenoise
+cloudinary==1.47.0

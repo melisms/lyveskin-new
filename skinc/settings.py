@@ -163,7 +163,7 @@ CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap4"
 
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": "skinc.storage.cloudinary_storage.CloudinaryMediaStorage",
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
