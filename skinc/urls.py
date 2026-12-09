@@ -21,6 +21,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path, include
 from users import views as user_views
+from .views import health_check
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -35,5 +36,6 @@ urlpatterns = [
     path('settings/', user_views.settings_page, name='settings_page'),
     path('users/', include(('users.urls', 'users'), namespace='users')),
     path("forgot-password/", user_views.forgot_password_view, name="forgot_password"),
+    path("health/", health_check, name="health"),
 
     ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
