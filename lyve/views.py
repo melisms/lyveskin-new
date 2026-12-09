@@ -1,3 +1,5 @@
+import os
+
 from django.shortcuts import render
 from item.models import Category, Item, Ingredient
 from django.contrib.auth.models import User
@@ -80,7 +82,10 @@ import json, requests, difflib, logging
 
 User = get_user_model()
 SESSION_CHAT_HISTORY_KEY = 'ollama_chat_history'
-OLLAMA_API_URL = "http://host.docker.internal:11434/api/generate"
+OLLAMA_API_URL = os.getenv(
+    "OLLAMA_API_URL",
+    "http://host.docker.internal:11434/api/generate"
+)
 
 def get_chat_history(session):
     return session.get(SESSION_CHAT_HISTORY_KEY, [])
