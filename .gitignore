@@ -1,3 +1,93 @@
+# ==============================
+# Environment variables & secrets
+# ==============================
 .env
+.env.*
+!.env.example
+
+# ==============================
+# Python
+# ==============================
 __pycache__/
 *.py[cod]
+*$py.class
+*.pyo
+*.pyd
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Python tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+
+# ==============================
+# Django
+# ==============================
+db.sqlite3
+db.sqlite3-*
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-*
+data.json
+
+media/
+staticfiles/
+
+# Migration / data backups
+sqlite_backup.json
+db_backup*.sqlite3
+*.dump
+*.bak
+
+# ==============================
+# Logs & temporary files
+# ==============================
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+*~
+
+# ==============================
+# Docker local overrides
+# ==============================
+docker-compose.override.yml
+
+# ==============================
+# IDE
+# ==============================
+.idea/
+.vscode/
+*.iml
+
+# ==============================
+# macOS / Windows
+# ==============================
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+
+# ==============================
+# Build artifacts
+# ==============================
+build/
+dist/
+*.egg-info/
+
+# Shell scripts
+*.sh
