@@ -283,6 +283,7 @@ def ask_ollama(request):
                             "maxOutputTokens": 1024,
                         },
                     },
+                    timeout=90,
                 )
                 response.raise_for_status()
                 data = response.json()
@@ -301,6 +302,7 @@ def ask_ollama(request):
                         "prompt": prompt,
                         "stream": False,
                     },
+                    timeout=90
                 )
                 response.raise_for_status()
                 data = response.json()
