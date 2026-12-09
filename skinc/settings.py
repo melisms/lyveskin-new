@@ -24,15 +24,26 @@ load_dotenv()  # Load environment variables from .env file
 # See https://docs.djangoproject.com/en/5.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-3h*!hxsf(#-9y9f@nplp#yb+4h)@$##b(2=)wjuf-diwfjxbn9'
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+
+if not SECRET_KEY:
+    raise ValueError("DJANGO_SECRET_KEY is not set")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1", "yes")
 
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv(
+        "ALLOWED_HOSTS", "localhost,127.0.0.1"
+    ).split(",")
+    if host.strip()
+]
 
 CSRF_TRUSTED_ORIGINS = [
-    "https://evident-massive-camel.ngrok-free.app"
+    origin.strip()
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
 ]
 
 # Application definition
@@ -89,21 +100,17 @@ WSGI_APPLICATION = 'skinc.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.0/ref/settings/#databases
 DATABASE_URL = os.getenv("DATABASE_URL")
-if DATABASE_URL:
-    DATABASES = {
-        'default': dj_database_url.parse(DATABASE_URL)
-    }
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('app_db'),
-            'USER': os.environ.get('postgres'),
-            'PASSWORD': os.environ.get('password'),
-            'HOST': os.environ.get('db'),
-            'PORT': os.environ.get('5432'),
-        }
-    }
+
+if not DATABASE_URL:
+    raise ValueError("DATABASE_URL is not set")
+
+DATABASES = {
+    "default": dj_database_url.parse(
+        DATABASE_URL,
+        conn_max_age=600,
+        ssl_require=True,
+    )
+}
 
 
 # Password validation
@@ -167,12 +174,23 @@ EMAIL_HOST = 'smtp.sendgrid.net'
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = 'apikey'
-EMAIL_HOST_PASSWORD = os.environ.get('SENDGRID_API_KEY')
+EMAIL_HOST_PASSWORD = os.getenv("SENDGRID_API_KEY")
 if not EMAIL_HOST_PASSWORD:
     raise ValueError("SENDGRID_API_KEY is not set in environment variables.")
 DEFAULT_FROM_EMAIL = 'codesblue@outlook.com'
-SITE_URL = 'http://localhost:8000'
-# SITE_URL = 'https://evident-massive-camel.ngrok-free.app'
+SITE_URL = os.getenv("SITE_URL", "http://localhost:8000")
+
+# Security settings
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
 
 CACHES = {
     "default": {
@@ -183,6 +201,6 @@ CACHES = {
         }
     }
 }
-SESSION_ENGINE = "django.contrib.sessions.backends.cache"
+SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
 SESSION_CACHE_ALIAS = "default"
 CACHE_MIDDLEWARE_KEY_PREFIX = "mycache"
