@@ -32,7 +32,7 @@ def detect_safety(name):
         if not settings.DEBUG:
             response = requests.post(
                 "https://generativelanguage.googleapis.com/v1beta/"
-                "models/gemini-3-flash:generateContent",
+                "models/gemini-3.8-flash:generateContent",
                 headers={
                     "x-goog-api-key": os.getenv("LLM_API_KEY"),
                     "Content-Type": "application/json",
