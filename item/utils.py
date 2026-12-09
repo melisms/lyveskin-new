@@ -1,3 +1,7 @@
+import os
+import requests
+from django.conf import settings
+
 def get_me_queryset(category):
     valid_categories = {
         'sunscreen': 'Sunscreen',
@@ -5,6 +9,7 @@ def get_me_queryset(category):
         'cleanser': 'Cleanser',
         'serum': 'Serum',
         'mask': 'Mask',
+        "lip care": "Lip Care"
     }
 
     category_name = valid_categories.get(category.lower())
@@ -24,17 +29,51 @@ def detect_safety(name):
     )
 
     try:
-        response = requests.post(
-            "http://host.docker.internal:11434/api/generate",
-            json={
-                "model": "mistral",
-                "prompt": prompt,
-                "stream": False,
-            }
-        )
-        response.raise_for_status()
-        result = response.json()
-        text = result.get('response', '').strip().upper()
+        if not settings.DEBUG:
+            response = requests.post(
+                "https://generativelanguage.googleapis.com/v1beta/"
+                "models/gemini-3-flash:generateContent",
+                headers={
+                    "x-goog-api-key": os.getenv("LLM_API_KEY"),
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "contents": [
+                        {
+                            "role": "user",
+                            "parts": [{"text": prompt}],
+                        }
+                    ],
+                    "generationConfig": {
+                        "temperature": 0.2,
+                        "maxOutputTokens": 256,
+                    },
+                },
+            )
+            response.raise_for_status()
+
+            result = response.json()
+            text = "".join(
+                part.get("text", "")
+                for part in result.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [])
+            )
+        else:
+            response = requests.post(
+                os.getenv(
+                    "OLLAMA_API_URL", 
+                    "http://host.docker.internal:11434/api/generate"
+                ),
+                json={
+                    "model": os.getenv("OLLAMA_MODEL", "gemma4:31b"),
+                    "prompt": prompt,
+                    "stream": False,
+                }
+            )
+            response.raise_for_status()
+            text = response.json().get("response", "")
+
         lines = text.splitlines()
         safety = None
         note = ""
@@ -59,8 +98,12 @@ from django.urls import reverse
 def clear_cache_for_detail(request, pk):
     rf = RequestFactory()
     path = reverse('item:detail', kwargs={'pk': pk})
-    fake_request = rf.get(path)
-    fake_request.user = request.user 
+    fake_request = rf.get(
+        path,
+        HTTP_HOST=request.get_host(),
+        secure=request.is_secure(),
+    )
+    fake_request.user = request.user
     key = get_cache_key(fake_request)
     if key:
         cache.delete(key)
@@ -76,8 +119,15 @@ def clear_cache_for_browse():
 
 def clear_cache_for_comparison(request, item_id1, item_id2):
     rf = RequestFactory()
-    path = reverse('item:comparison_page', kwargs={'item_id1': item_id1, 'item_id2': item_id2})
-    fake_request = rf.get(path)
+    path = reverse(
+        'item:comparison_page', 
+        kwargs={'item_id1': item_id1, 'item_id2': item_id2}
+    )
+    fake_request = rf.get(
+        path,
+        HTTP_HOST=request.get_host(),
+        secure=request.is_secure(),
+    )
     fake_request.user = getattr(request, 'user', None)
     key = get_cache_key(fake_request, method='GET')
     if key:

@@ -11,6 +11,7 @@ import logging
 import difflib
 from django.core.cache import cache
 from django.views.decorators.cache import cache_page
+from django.conf import settings
 cache_time = 60 * 10
 
 def home(request):
@@ -86,6 +87,14 @@ OLLAMA_API_URL = os.getenv(
     "OLLAMA_API_URL",
     "http://host.docker.internal:11434/api/generate"
 )
+
+LLM_API_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/"
+    "models/gemini-3.8-flash:generateContent"
+)
+
+LLM_API_KEY = os.getenv("LLM_API_KEY")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "mistral")
 
 def get_chat_history(session):
     return session.get(SESSION_CHAT_HISTORY_KEY, [])
@@ -184,9 +193,12 @@ def ask_ollama(request):
 
        
         category_keywords = {
-            "lip care": "Lip Care", "tonic": "Tonic",
-            "cleanser": "Cleanser", "moisturizer": "Moisturizer",
-            "serum": "Serum", "sunscreen": "Sunscreen",
+            "lip care": "Lip Care", 
+            "tonic": "Tonic",
+            "cleanser": "Cleanser", 
+            "moisturizer": "Moisturizer",
+            "serum": "Serum", 
+            "sunscreen": "Sunscreen",
         }
 
         for keyword, category_name in category_keywords.items():
@@ -245,21 +257,67 @@ def ask_ollama(request):
                             "answer": f"Redirecting to {matched_user.username}'s profile page.",
                             "redirect": f"/profile/{matched_user.id}/"
                         })
-
- 
+                        
         prompt = build_prompt(request.session, question)
-        try:
-            response = requests.post(
-                OLLAMA_API_URL,
-                json={"model": "mistral", "prompt": prompt, "stream": False},
+        try:    
+            if not settings.DEBUG:
+                api_key = os.getenv("LLM_API_KEY")
+                if not api_key:
+                    raise ValueError("LLM_API_KEY is not configured.")
                 
-            )
-            response.raise_for_status()
+                response = requests.post(
+                    LLM_API_URL,
+                    headers={
+                        "x-goog-api-key": api_key,
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "contents": [
+                            {
+                                "role": "user",
+                                "parts": [{"text": prompt}],
+                            }
+                        ],
+                        "generationConfig": {
+                            "temperature": 0.7,
+                            "maxOutputTokens": 1024,
+                        },
+                    },
+                )
+                response.raise_for_status()
+                data = response.json()
+                
+                answer = "".join(
+                    part.get("text", "")
+                    for part in data.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [])
+                ) or "No answer found."
+            else:
+                response = requests.post(
+                    OLLAMA_API_URL,
+                    json={
+                        "model": OLLAMA_MODEL,
+                        "prompt": prompt,
+                        "stream": False,
+                    },
+                )
+                response.raise_for_status()
+                data = response.json()
+                answer = data.get("response", "No answer found.")
+            
         except requests.exceptions.RequestException as e:
-            print(f"RequestException occurred: {e}")
-            return JsonResponse({'answer': '[Request Error] Failed to connect to language model.'})
+            logging.getLogger(__name__).error("LLM request failed: %s", e)
+            return JsonResponse({
+                "answer": "[Request Error] Failed to connect to language model."
+            })
 
-        answer = response.json().get('response', 'No answer found.')
+        except ValueError as e:
+            logging.getLogger(__name__).error("LLM configuration error: %s", e)
+            return JsonResponse({
+                "answer": "[Configuration Error] Language model is not configured."
+            })
+        
         add_to_chat_history(request.session, question, answer)
         cache_ollama_answer(question, answer)
         return JsonResponse({'answer': answer})
