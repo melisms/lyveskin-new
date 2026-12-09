@@ -49,6 +49,7 @@ def detect_safety(name):
                         "maxOutputTokens": 256,
                     },
                 },
+                timeout=90,
             )
             response.raise_for_status()
 
@@ -69,7 +70,8 @@ def detect_safety(name):
                     "model": os.getenv("OLLAMA_MODEL", "gemma4:31b"),
                     "prompt": prompt,
                     "stream": False,
-                }
+                },
+                timeout=90
             )
             response.raise_for_status()
             text = response.json().get("response", "")
