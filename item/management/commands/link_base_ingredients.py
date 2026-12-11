@@ -1,22 +1,39 @@
 from django.core.management.base import BaseCommand
 from item.models import Ingredient, BaseIngredient
-from rapidfuzz import process
+from django.db.models import Q
 
 class Command(BaseCommand):
-    help = "Link ingredients to their base ingredients using fuzzy matching"
+    help = "Link ingredients to base ingredients using exact normalized matching"
 
     def handle(self, *args, **kwargs):
-        base_names = list(BaseIngredient.objects.values_list('name', flat=True))
+        base_ingredients = {
+            base.name.strip().casefold(): base 
+            for base in BaseIngredient.objects.all()
+        }
 
-        count = 0
-        for ingredient in Ingredient.objects.filter(base_ingredient__isnull=True):
-            match, score, _ = process.extractOne(ingredient.name, base_names)
-            if score >= 85:
-                base = BaseIngredient.objects.get(name=match)
+        linked = 0
+        unmatched = 0
+        
+        ingredients = Ingredient.objects.filter(
+            base_ingredient__isnull=True
+        )
+        
+        for ingredient in ingredients:
+            normalized_name = ingredient.name.strip().casefold()
+            base = base_ingredients.get(normalized_name)
+            
+            if base:
                 ingredient.base_ingredient = base
-                ingredient.save()
-                count += 1
-                self.stdout.write(f"Linked: {ingredient.name} -> {match} ({score})")
+                ingredient.save(update_fields=['base_ingredient'])
+                linked += 1
             else:
-                self.stdout.write(f"No good match for: {ingredient.name} (best: {match}, score: {score})")
-        self.stdout.write(f"\nLinked {count} ingredients.")
+                unmatched += 1
+                self.stdout.write(
+                    f"Unmatched: {ingredient.name}"
+                )
+        
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"\nLinked: {linked} | Unmatched: {unmatched}"
+            )
+        )

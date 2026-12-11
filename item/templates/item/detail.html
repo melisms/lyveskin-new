@@ -26,18 +26,22 @@
 
     <h3 style="font-size: 1.8rem; margin-bottom: 20px;">
       Health Score:
-      <span style="
-          {% if health_score >= 75 %}
-              color: green;
-          {% elif health_score >= 40 %}
-              color: orange;
-          {% else %}
-              color: red;
-          {% endif %}
-      ">
-        {{ health_score }}
-      </span>
-      /100
+      {% if health_score != None %}
+        <span style="
+            {% if health_score >= 75 %}
+                color: green;
+            {% elif health_score >= 40 %}
+                color: orange;
+            {% else %}
+                color: red;
+            {% endif %}
+        ">
+            {{ health_score }}
+        </span>
+        /100
+      {% else %}
+        <span style="color: gray;">Not available</span>
+      {% endif %}
     </h3>
 
     <h1 style="font-size: 2rem; font-weight: bold; margin-bottom: 10px;">{{ item.brands }}</h1>
@@ -106,15 +110,17 @@ document.addEventListener("DOMContentLoaded", function() {
     new Chart(ctx, {
         type: 'doughnut',
         data: {
-            labels: ['Safe', 'Risky'],
+            labels: ['Safe', 'Risky', 'Neutral'],
             datasets: [{
                 data: [
                     {{ safe_count|default:0 }},
-                    {{ risky_count|default:0 }}
+                    {{ risky_count|default:0 }},
+                    {{ neutral_count|default:0 }}
                 ],
                 backgroundColor: [
                     'rgba(76, 175, 80, 0.7)',
-                    'rgba(244, 67, 54, 0.7)'
+                    'rgba(244, 67, 54, 0.7)',
+                    'rgba(258, 193, 7, 0.7)'
                 ],
                 borderWidth: 0
             }]

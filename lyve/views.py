@@ -286,6 +286,9 @@ def ask_ollama(request):
                     timeout=90,
                 )
                 response.raise_for_status()
+                if response.status_code != 200:
+                    print("Gemini API error:", response.status_code, response.text[:2000])
+                
                 data = response.json()
                 
                 answer = "".join(

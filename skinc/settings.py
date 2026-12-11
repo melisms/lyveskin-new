@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 
 from pathlib import Path
 import os
+import sys
 import dj_database_url
 from dotenv import load_dotenv
 
@@ -203,7 +204,13 @@ if not DEBUG:
     SECURE_REFERRER_POLICY = "same-origin"
     X_FRAME_OPTIONS = "DENY"
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/1")
+REDIS_URL = os.getenv("REDIS_URL")
+if not REDIS_URL and DEBUG:
+    REDIS_URL = "redis://redis:6379/1"  # Default Redis URL for development
+
+
+if not REDIS_URL:
+    raise ValueError("REDIS_URL is not configured.")
 
 CACHES = {
     "default": {
@@ -237,5 +244,55 @@ LOGGING = {
             "level": "WARNING",
             "propagate": False,
         },
+        "lyve": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "item": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
     },
 }
+
+# AI Configuration
+AI_PROVIDER = os.getenv("AI_PROVIDER", "gemini")
+
+GEMINI_API_KEY = os.getenv("LLM_API_KEY")
+GEMINI_MODEL = os.getenv(
+    "LLM_MODEL",
+    "gemini-3.8-flash"
+)
+
+OLLAMA_API_URL = os.getenv(
+    "OLLAMA_API_URL",
+    "http://host.docker.internal:11434/api/generate"
+)
+
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "mistral")
+
+AI_RPM_LIMIT = int(os.getenv("AI_RPM_LIMIT", "4"))
+AI_RPD_LIMIT = int(os.getenv("AI_RPD_LIMIT", "18"))
+
+AI_MAX_RETRIES = int(os.getenv("AI_MAX_RETRIES", "3"))
+AI_REQUEST_TIMEOUT = int(os.getenv("AI_REQUEST_TIMEOUT", "60"))
+AI_MAX_CONCURRENT_REQUESTS = int(
+    os.getenv("AI_MAX_CONCURRENT_REQUESTS", "1")
+)
+
+if "test" in sys.argv:
+    DATABASES["default"] = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("LOCAL_DB_NAME", "lyveskin_local"),
+        "USER": os.getenv("LOCAL_DB_USER"),
+        "HOST": os.getenv("LOCAL_DB_HOST", "localhost"),
+        "PORT": os.getenv("LOCAL_DB_PORT", "5432"),
+    }
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "lyveskin-test-cache",
+        }
+    }

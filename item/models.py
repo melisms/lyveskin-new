@@ -1,5 +1,4 @@
 from django.db import models
-from .utils import detect_safety
 
 class Category(models.Model):
     name = models.CharField(max_length=200)
@@ -20,19 +19,30 @@ class Ingredient(models.Model):
                 ('R', "Risky"),
                 ),max_length=1,default='N',blank=True, null=True)
     note = models.TextField(blank=True, null=True)
-    def save(self, *args, **kwargs):
-        if not self.safety or self.safety == 'N':
-            result = detect_safety(self.name)
-            if isinstance(result, tuple) and len(result) == 2:
-                self.safety, self.note = result
-            else:
-                self.safety = result
-                self.note = ''
-        super().save(*args, **kwargs)
+    status = models.CharField(
+        max_length=20,
+        choices=[
+            ('pending', 'Pending'),
+            ('processing', 'Processing'),
+            ('completed', 'Completed'),
+            ('failed', 'Failed'),
+        ],
+        default='pending',
+        db_index=True,
+    )
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_analyzed_at = models.DateTimeField(null=True, blank=True)
+    error = models.TextField(blank=True, null=True)
 
     class Meta:
         ordering = ['name']
         verbose_name_plural = 'Ingredients'
+        constraints = [
+            models.UniqueConstraint(
+                models.functions.Lower('name'),
+                name='unique_ingredient_name_ci'
+            )
+        ]
 
     def __str__(self):
         return self.name
@@ -50,29 +60,104 @@ class Item(models.Model):
         return (self.brands or '') + ' ' + self.name
 
     def calculate_health_score(self):
-        ingredients = self.ingredients.all()
-        safe_count = ingredients.filter(safety='S').count()
-        risky_count = ingredients.filter(safety='R').count()
-        total_count = safe_count + risky_count
+        ingredients = self.ingredients.select_related('base_ingredient')
 
-        if total_count == 0:
-            return {'score': 100, 'safe': 0, 'risky': 0}
+        total_count = ingredients.count()     
 
-        score = (safe_count / total_count) * 100
+        analyzed_ingredients = ingredients.filter(
+            base_ingredient__status='completed',
+            base_ingredient__safety__in=['S', 'R']
+        )
+        
+        safe_count = analyzed_ingredients.filter(
+            base_ingredient__safety='S'
+        ).count()
+        risky_count = analyzed_ingredients.filter(
+            base_ingredient__safety='R'
+        ).count()
+        
+        analyzed_count = safe_count + risky_count
 
-        score = round(score)
+        score = (
+            round(safe_count / analyzed_count * 100)
+            if analyzed_count else None
+        )
+        
+        coverage = (
+            round(analyzed_count / total_count * 100)
+            if total_count else 0
+        )
 
         return {
             'score': score,
             'safe': safe_count,
             'risky': risky_count,
+            'analyzed': analyzed_count,
+            'total': total_count,
+            'coverage': coverage
         }
+
 
 class BaseIngredient(models.Model):
     name = models.CharField(max_length=255, unique=True)
 
+    safety = models.CharField(
+        choices=(
+            ('S', 'Safe'),
+            ('N', 'Neutral'),
+            ('R', 'Risky'),
+        ),
+        max_length=1,
+        default='N',
+        blank=True,
+        null=True,
+    )
+    note = models.TextField(blank=True, null=True)
+
+    status = models.CharField(
+        max_length=20,
+        choices=[
+            ('pending', 'Pending'),
+            ('processing', 'Processing'),
+            ('completed', 'Completed'),
+            ('failed', 'Failed'),
+        ],
+        default='pending',
+        db_index=True,
+    )
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_analyzed_at = models.DateTimeField(null=True, blank=True)
+    error = models.TextField(blank=True, null=True)
+
     class Meta:
         ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(
+                models.functions.Lower('name'),
+                name='unique_base_ingredient_name_ci'
+            )
+        ]
 
     def __str__(self):
         return self.name
+
+
+class IngredientAlias(models.Model):
+    name = models.CharField(max_length=255)
+    base_ingredient = models.ForeignKey(
+        BaseIngredient,
+        on_delete=models.CASCADE,
+        related_name='aliases'
+    )
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(
+                models.functions.Lower('name'),
+                name='unique_ingredient_alias_name_ci'
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} → {self.base_ingredient.name}"

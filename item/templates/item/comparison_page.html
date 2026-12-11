@@ -124,7 +124,9 @@
         <div class="item-card">
             <div class="chart-image-wrapper">
                 <canvas id="healthChart1" width="280" height="280"></canvas>
-                <img src="{{ item1.image.url }}" alt="{{ item1 }}" />
+                {% if item1.image %}
+                    <img src="{{ item1.image.url }}" alt="{{ item1 }}" />
+                {% endif %}
             </div>
             <h3 class="health-score">Health Score: <span id="healthScoreItem1">{{ item1_health_score }}</span>/100</h3>
 
@@ -149,7 +151,9 @@
         <div class="item-card">
             <div class="chart-image-wrapper">
                 <canvas id="healthChart2" width="280" height="280"></canvas>
-                <img src="{{ item2.image.url }}" alt="{{ item2 }}" />
+                {% if item2.image %}
+                    <img src="{{ item2.image.url }}" alt="{{ item2 }}" />
+                {% endif %}
             </div>
             <h3 class="health-score"> Health Score: <span id="healthScoreItem2">{{ item2_health_score }}</span>/100</h3>
 
