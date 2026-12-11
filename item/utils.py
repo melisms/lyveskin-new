@@ -1,4 +1,12 @@
+from django.test import RequestFactory
+from django.utils.cache import get_cache_key
+from django.core.cache import cache
+from django.urls import reverse
 from ai.client import get_ai_client
+import logging
+from ai.exceptions import AIResponseError
+
+logger = logging.getLogger(__name__)
 
 def get_me_queryset(category):
     valid_categories = {
@@ -84,11 +92,13 @@ def detect_safety(name):
             if safety in ['S', 'R', 'N'] and note:
                 return safety, note
         
-        return None, None  # Invalid response format
+        raise AIResponseError(
+            f"Invalid safety analysis response for ingredient: {name}"
+        )
 
-    except Exception as e:
-        print(f"AI call failed: {type(e).__name__}: {e}")
-        return None, None
+    except Exception:
+        logger.exception("Ingredient safety analysis failed.")
+        raise
 
 def analyze_base_ingredient(ingredient, force=False):
     from django.utils import timezone
@@ -150,11 +160,6 @@ def analyze_base_ingredient(ingredient, force=False):
 
     return base
 
-from django.test import RequestFactory
-from django.utils.cache import get_cache_key
-from django.core.cache import cache
-from django.urls import reverse
-
 def clear_cache_for_detail(request, pk):
     rf = RequestFactory()
     path = reverse('item:detail', kwargs={'pk': pk})
@@ -171,11 +176,11 @@ def clear_cache_for_detail(request, pk):
 def clear_cache_for_browse():
     from django.core.cache import cache
     try:
-        keys = cache.keys('browse_cache::*')  
-        for key in keys:
-            cache.delete(key)
+        cache_version = cache.get("browse_cache_version", "1")
+        new_version = str(int(cache_version) + 1)
+        cache.set("browse_cache_version", new_version, timeout=None)
     except Exception as e:
-        print("Cache clearing failed:", e)
+        logger.exception("Browse cache invalidation failed.")
 
 def clear_cache_for_comparison(request, item_id1, item_id2):
     rf = RequestFactory()
@@ -194,3 +199,32 @@ def clear_cache_for_comparison(request, item_id1, item_id2):
         cache.delete(key)
         return True
     return False
+
+def enqueue_base_ingredient_analysis(base_ingredient):
+    from django.db import transaction
+    from django.utils import timezone
+    from .models import BaseIngredient, AIAnalysisTask
+
+    with transaction.atomic():
+        base = BaseIngredient.objects.select_for_update().get(
+            pk=base_ingredient.pk
+        )
+
+        if base.status == "completed":
+            return None
+
+        active_task = AIAnalysisTask.objects.filter(
+            base_ingredient=base,
+            status__in=["pending", "processing"],
+        ).first()
+
+        if active_task:
+            return active_task
+
+        base.status = "pending"
+        base.save(update_fields=["status"])
+
+        return AIAnalysisTask.objects.create(
+            base_ingredient=base,
+            available_at=timezone.now(),
+        )
