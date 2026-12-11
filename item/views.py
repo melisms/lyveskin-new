@@ -123,14 +123,27 @@ def browse(request):
             health_data = item.calculate_health_score()
             cache.set(cache_key_item, health_data, 5)
 
-        safe_count = health_data.get('safe', 0) or 0
-        risky_count = health_data.get('risky', 0) or 0
+        ingredient_qs = item.ingredients.filter(
+            base_ingredient__status='completed'
+        )
+
+        safe_count = ingredient_qs.filter(
+            base_ingredient__safety='S'
+        ).count()
+
+        risky_count = ingredient_qs.filter(
+            base_ingredient__safety='R'
+        ).count()
+
+        neutral_count = ingredient_qs.filter(
+            base_ingredient__safety='N'
+        ).count()
         score = health_data.get('score', 0)
 
-    
         item.health_score = score
         item.safe_count = safe_count
         item.risky_count = risky_count
+        item.neutral_count = neutral_count
 
         enriched_items.append(item)
 
