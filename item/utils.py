@@ -176,11 +176,11 @@ def clear_cache_for_detail(request, pk):
 def clear_cache_for_browse():
     from django.core.cache import cache
     try:
-        keys = cache.keys('browse_cache::*')  
-        for key in keys:
-            cache.delete(key)
+        cache_version = cache.get("browse_cache_version", "1")
+        new_version = str(int(cache_version) + 1)
+        cache.set("browse_cache_version", new_version, timeout=None)
     except Exception as e:
-        print("Cache clearing failed:", e)
+        logger.exception("Browse cache invalidation failed.")
 
 def clear_cache_for_comparison(request, item_id1, item_id2):
     rf = RequestFactory()

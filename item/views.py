@@ -96,7 +96,11 @@ def browse(request):
     category_id = request.GET.get('category', 0)
 
     if not get_messages(request):
-        cache_key = f'browse_cache::query={query}&category={category_id}'
+        cache_version = cache.get("browse_cache_version", "1")
+        cache_key = (
+            f"browse_cache:v{cache_version}:"
+            f"query={query}&category={category_id}"
+        )
         cached_response = cache.get(cache_key)
         if cached_response:
             return cached_response

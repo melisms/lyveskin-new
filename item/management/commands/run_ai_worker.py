@@ -1,11 +1,11 @@
-
+import threading
 import logging
 import time
 from uuid import uuid4
 from datetime import timedelta
 
-from django.core.management.base import BaseCommand
-from django.db import close_old_connections, transaction
+from django.core.management.base import BaseCommand, CommandError
+from django.db import DatabaseError, close_old_connections, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
@@ -60,11 +60,25 @@ class Command(BaseCommand):
                         self.stdout.write("No available tasks.")
                         break
 
-                    else:
-                        time.sleep(poll_interval)
-
                     if once:
                         break
+                
+                except DatabaseError as e:
+                    logger.exception("Database error in AI worker loop.")
+                    
+                    close_old_connections()
+                    
+                    if once:
+                        raise CommandError(
+                            "AI worker stopped because of a database error."
+                        ) from e
+                        
+                    self.stderr.write(
+                        self.style.WARNING(
+                            f"Database error. Retrying in {poll_interval} seconds."
+                        )
+                    )
+                    time.sleep(poll_interval)
 
                 finally:
                     close_old_connections()
@@ -151,24 +165,82 @@ class Command(BaseCommand):
             )
 
             return task.pk, lease_token
+    
+    def heartbeat(self, task_id, lease_token, stop_event, interval=30):
+        """
+        Keep the task lease alive while AI analysis is running.
+        """
+        while not stop_event.wait(interval):
+            close_old_connections()
+
+            try:
+                updated = AIAnalysisTask.objects.filter(
+                    pk=task_id,
+                    status="processing",
+                    lease_token=lease_token,
+                ).update(
+                    locked_at=timezone.now(),
+                )
+
+                # Stop if this worker no longer owns the task.
+                if updated == 0:
+                    logger.info(
+                        "Heartbeat stopped: lease lost for task %s.",
+                        task_id,
+                    )
+                    return
+
+            except Exception:
+                logger.exception(
+                    "Heartbeat failed for task %s.",
+                    task_id,
+                )
+
+            finally:
+                close_old_connections()
 
     def process_task(self, task_id, lease_token):
-        task = AIAnalysisTask.objects.select_related(
-            "base_ingredient"
-        ).get(pk=task_id)
+        try:
+            task = AIAnalysisTask.objects.select_related(
+                "base_ingredient"
+            ).get(pk=task_id)
+
+        except AIAnalysisTask.DoesNotExist:
+            logger.warning(
+                "AI task %s no longer exists.",
+                task_id,
+            )
+            return
 
         base = task.base_ingredient
         
-        # Ensure that the task is still valid and has not been claimed by another worker
         if not AIAnalysisTask.objects.filter(
             pk=task_id,
             status="processing",
             lease_token=lease_token,
         ).exists():
+            logger.info(
+                "Worker no longer owns task %s.",
+                task_id,
+            )
             return
+        
+        stop_event = threading.Event()
+        heartbeat_thread = None
 
         try:
-            safety, note = detect_safety(base.name)
+            heartbeat_thread = threading.Thread(
+                target=self.heartbeat,
+                args=(task_id, lease_token, stop_event),
+                daemon=True,
+            )
+            heartbeat_thread.start()
+            
+            try:
+                safety, note = detect_safety(base.name)
+            finally:
+                stop_event.set()
+                heartbeat_thread.join(timeout=5)
 
             now = timezone.now()
 
@@ -185,6 +257,10 @@ class Command(BaseCommand):
                 )
                 
                 if current_task is None:
+                    logger.info(
+                        "Task %s lease was lost before completion.",
+                        task_id,
+                    )
                     return
                 
                 BaseIngredient.objects.filter(pk=base.pk).update(
@@ -214,7 +290,14 @@ class Command(BaseCommand):
                     f"Analysis completed: {base.name}"
                 )
             )
-
+        
+        except DatabaseError as e:
+            logger.exception(
+                "Database error while processing task %s.",
+                task_id,
+            )
+            raise
+        
         except AIConfigurationError as exc:
             self.fail_task(task, exc, retry=False, lease_token=lease_token)
 
@@ -225,6 +308,12 @@ class Command(BaseCommand):
                 base.name,
             )
             self.fail_task(task, exc, retry=True, lease_token=lease_token)
+        
+        finally:
+            stop_event.set()
+                
+            if heartbeat_thread is not None and heartbeat_thread.is_alive():
+                heartbeat_thread.join(timeout=5)
 
     def fail_task(self, task, error, retry, lease_token):
         now = timezone.now()
