@@ -1,6 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from unittest.mock import patch
 
 from item.models import (
@@ -666,3 +667,19 @@ class ItemComparisonTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+class IngredientCaseInsensitiveConstraintTests(TestCase):
+
+    def test_duplicate_ingredient_with_different_case_is_rejected(self):
+        Ingredient.objects.create(name="Citric Acid")
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Ingredient.objects.create(name="citric acid")
+
+    def test_duplicate_base_ingredient_with_different_case_is_rejected(self):
+        BaseIngredient.objects.create(name="Citric Acid")
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                BaseIngredient.objects.create(name="citric acid")

@@ -38,11 +38,22 @@ class NewItemForm(forms.ModelForm):
         if not text:
             return set()
 
-        return {
-            ' '.join(word.capitalize() for word in name.strip().split())
-            for name in text.split(',')
-            if name.strip()
-        }
+        names = []
+        seen = set()
+        
+        for raw_name in text.split(','):
+            name = ' '.join(raw_name.strip().split())
+            
+            if not name:
+                continue
+            
+            key = name.casefold()
+            
+            if key not in seen:
+                seen.add(key)
+                names.append(name)
+        
+        return names
     
     def save(self, commit=True):
         item = super().save(commit=False)
@@ -66,22 +77,31 @@ class NewItemForm(forms.ModelForm):
         ingredients = []
         
         for name in names:
-            alias = IngredientAlias.objects.select_related('base_ingredient').filter(name__iexact=name).first()
+            alias = (
+                IngredientAlias.objects
+                .select_related('base_ingredient')
+                .filter(name__iexact=name)
+                .first()
+            )
             
             if alias:
                 base = alias.base_ingredient
             else:
                 base, _ = BaseIngredient.objects.get_or_create(name=name)
             
-            ingredient, created = Ingredient.objects.get_or_create(
-                name=name,
-                defaults={
-                    'base_ingredient': base,
-                    'status': 'pending'
-                }
+            ingredient = (
+                Ingredient.objects
+                .filter(name__iexact=name)
+                .first()
             )
             
-            if ingredient.base_ingredient_id != base.id:
+            if ingredient is None:
+                ingredient = Ingredient.objects.create(
+                    name=name,
+                    base_ingredient=base,
+                    status='pending',
+                )
+            elif ingredient.base_ingredient_id != base.id:
                 ingredient.base_ingredient = base
                 ingredient.save(update_fields=['base_ingredient'])
             

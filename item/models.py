@@ -37,6 +37,12 @@ class Ingredient(models.Model):
     class Meta:
         ordering = ['name']
         verbose_name_plural = 'Ingredients'
+        constraints = [
+            models.UniqueConstraint(
+                models.functions.Lower('name'),
+                name='unique_ingredient_name_ci'
+            )
+        ]
 
     def __str__(self):
         return self.name
@@ -125,6 +131,12 @@ class BaseIngredient(models.Model):
 
     class Meta:
         ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(
+                models.functions.Lower('name'),
+                name='unique_base_ingredient_name_ci'
+            )
+        ]
 
     def __str__(self):
         return self.name
