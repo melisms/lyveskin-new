@@ -28,17 +28,15 @@ jobs:
         run: |
           git fetch origin main develop
 
-      - name: Check for new commits from main to develop
+      - name: Check for actual changes from main to develop
         id: check
         run: |
-          COUNT=$(git rev-list --count origin/develop..origin/main)
-
-          if [ "$COUNT" -gt 0 ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-            echo "Found $COUNT commits to sync."
-          else
+          if git diff --quiet origin/develop origin/main; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            echo "No new commits from main to develop."
+            echo "Branches have identical content. No sync PR needed."
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "Found actual content differences. Sync PR is needed."
           fi
 
       - name: Create Pull Request to develop
