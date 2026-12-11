@@ -186,6 +186,11 @@ class AIAnalysisTask(models.Model):
     max_attempts = models.PositiveSmallIntegerField(default=5)
     available_at = models.DateTimeField(db_index=True)
     locked_at = models.DateTimeField(null=True, blank=True)
+    lease_token = models.UUIDField(
+        null=True,
+        blank=True,
+        editable=False,
+    )
     error = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
