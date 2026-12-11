@@ -2,11 +2,12 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from .models import Item, Category, Ingredient, BaseIngredient
 from django.db.models import Q
+from django.db import transaction
 from collections import Counter
 from .forms import ComparisonForm, NewItemForm
 from django.contrib import messages
 from .utils import (
-    analyze_base_ingredient, 
+    enqueue_base_ingredient_analysis,
     clear_cache_for_detail, 
     clear_cache_for_browse, 
     clear_cache_for_comparison
@@ -72,9 +73,15 @@ def create_item(request):
     if request.method == 'POST':
         form = NewItemForm(request.POST, request.FILES)
         if form.is_valid():
-            item = form.save()
-            for ingredient in item.ingredients.all():
-                analyze_base_ingredient(ingredient)
+            
+            with transaction.atomic():
+                item = form.save()
+                ingredients = item.ingredients.select_related('base_ingredient').all()
+                
+                for ingredient in ingredients:
+                    if ingredient.base_ingredient_id:
+                        enqueue_base_ingredient_analysis(ingredient.base_ingredient)
+
             clear_cache_for_detail(request, item.pk)
             clear_cache_for_browse()
             messages.success(request, 'Item added successfully.')
@@ -229,9 +236,15 @@ def edit_item(request, item_id):
     if request.method == 'POST':
         form = NewItemForm(request.POST, request.FILES, instance=item)
         if form.is_valid():
-            form.save()
-            for ingredient in item.ingredients.all():
-                analyze_base_ingredient(ingredient)
+            
+            with transaction.atomic():
+                item = form.save()
+                ingredients = item.ingredients.select_related('base_ingredient').all()
+                
+                for ingredient in ingredients:
+                    if ingredient.base_ingredient_id:
+                        enqueue_base_ingredient_analysis(ingredient.base_ingredient)
+            
             clear_cache_for_detail(request, item_id)
             clear_cache_for_browse()
             messages.success(request, 'Item updated successfully!')
