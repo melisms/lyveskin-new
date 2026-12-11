@@ -1,42 +1,46 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
-from .models import Item, Category, Ingredient
-from .forms import NewItemForm
+from .models import Item, Category, Ingredient, BaseIngredient
 from django.db.models import Q
 from collections import Counter
-from .forms import ComparisonForm,NewItemForm
+from .forms import ComparisonForm, NewItemForm
 from django.contrib import messages
-from .utils import detect_safety, clear_cache_for_detail, clear_cache_for_browse, clear_cache_for_comparison
+from .utils import (
+    analyze_base_ingredient, 
+    clear_cache_for_detail, 
+    clear_cache_for_browse, 
+    clear_cache_for_comparison
+)
 from django.views.decorators.cache import cache_page
 from django.core.cache import cache
 
 def detail(request, pk): 
     item = get_object_or_404(Item, pk=pk)
-    ingredients = item.ingredients.all()
+    ingredients = item.ingredients.select_related('base_ingredient')
     
     cache_key = f'health_score_item_{pk}'
     health_data = cache.get(cache_key)
     
-    if not health_data:
+    if health_data is None:
         health_data = item.calculate_health_score()
         cache.set(cache_key, health_data, 1)
 
-    total_ingredients = ingredients.count()
     safe_count = health_data.get('safe', 0) or 0
     risky_count = health_data.get('risky', 0) or 0
-    neutral_count = total_ingredients - (safe_count + risky_count)
-    if neutral_count < 0: 
-        neutral_count = 0
+    
+    neutral_count = ingredients.filter(
+        base_ingredient__status='completed',
+        base_ingredient__safety='N'
+    ).count()
 
     return render(request, 'item/detail.html', {
         'item': item,
         'ingredients': ingredients,
-        'health_score': health_data.get('score', 0),
+        'health_score': health_data.get('score'),
         'safe_count': safe_count,
         'risky_count': risky_count,
         'neutral_count': neutral_count,
     })
-
 
 @login_required
 def add_to_favorites(request, pk):
@@ -50,6 +54,7 @@ def add_to_favorites(request, pk):
         messages.success(request, 'Item added to your routine!')
 
     return redirect('item:detail', pk=pk)
+
 @login_required
 def remove_from_favorites(request, pk):
     item = get_object_or_404(Item, pk=pk)
@@ -69,11 +74,7 @@ def create_item(request):
         if form.is_valid():
             item = form.save()
             for ingredient in item.ingredients.all():
-                safety, note = detect_safety(ingredient.name)
-                if ingredient.safety != safety or ingredient.note != note:
-                    ingredient.safety = safety
-                    ingredient.note = note
-                    ingredient.save()
+                analyze_base_ingredient(ingredient)
             clear_cache_for_detail(request, item.pk)
             clear_cache_for_browse()
             messages.success(request, 'Item added successfully.')
@@ -122,8 +123,10 @@ def browse(request):
 
         enriched_items.append(item)
 
-   
-    enriched_items.sort(key=lambda x: x.health_score, reverse=True)
+    enriched_items.sort(
+        key=lambda x: x.health_score if x.health_score is not None else -1, 
+        reverse=True
+    )
 
     response = render(request, 'item/browse.html', {
         'items': enriched_items,
@@ -147,23 +150,41 @@ def compare_items(request):
             item1 = form.cleaned_data['item1']
             item2 = form.cleaned_data['item2']
             clear_cache_for_comparison(request, item1.id, item2.id)
+            
             # Get the ingredients for each item and count the safety levels
             item1_ingredients = item1.ingredients.all()
             item2_ingredients = item2.ingredients.all()
-            item1_counts = Counter(ingredient.safety for ingredient in item1_ingredients)
-            item2_counts = Counter(ingredient.safety for ingredient in item2_ingredients)
+            
+            item1_safe_count = item1_ingredients.filter(
+                base_ingredient__status='completed',
+                base_ingredient__safety='S'
+            ).count()
+            item1_risky_count = item1_ingredients.filter(
+                base_ingredient__status='completed',
+                base_ingredient__safety='R'
+            ).count()
+            
+            item2_safe_count = item2_ingredients.filter(
+                base_ingredient__status='completed',
+                base_ingredient__safety='S'
+            ).count()
+            item2_risky_count = item2_ingredients.filter(
+                base_ingredient__status='completed',
+                base_ingredient__safety='R'
+            ).count()
 
             return render(request, 'item/comparison_page.html', {
                 'category': category,
                 'item1': item1,
                 'item2': item2,
-                'item1_safe_count': item1_counts['S'],
-                'item1_risky_count': item1_counts['R'],
-                'item2_safe_count': item2_counts['S'],
-                'item2_risky_count': item2_counts['R'],})
+                'item1_safe_count': item1_safe_count,
+                'item1_risky_count': item1_risky_count,
+                'item2_safe_count': item2_safe_count,
+                'item2_risky_count': item2_risky_count,})
     else:
         form = ComparisonForm()
     return render(request, 'item/compare_items.html', {'form': form})
+
 @cache_page(60 * 5)
 def comparison_page(request, item_id1, item_id2):
     # Retrieve the items from the database
@@ -171,12 +192,26 @@ def comparison_page(request, item_id1, item_id2):
     item2 = get_object_or_404(Item, pk=item_id2)
 
     # Count the number of risky and safe ingredients for each item
-    item1_ingredients = item1.ingredient_set.values_list('safety', flat=True)
-    item2_ingredients = item2.ingredient_set.values_list('safety', flat=True)
-    item1_risky_count = item1_ingredients.count('R')
-    item2_risky_count = item2_ingredients.count('R')
-    item1_safe_count = item1_ingredients.count('S')
-    item2_safe_count = item2_ingredients.count('S')
+    item1_ingredients = item1.ingredients.all()
+    item2_ingredients = item2.ingredients.all()
+    
+    item1_safe_count = item1_ingredients.filter(
+        base_ingredient__status='completed',
+        base_ingredient__safety='S'
+    ).count()
+    item1_risky_count = item1_ingredients.filter(
+        base_ingredient__status='completed',
+        base_ingredient__safety='R'
+    ).count()
+    
+    item2_safe_count = item2_ingredients.filter(
+        base_ingredient__status='completed',
+        base_ingredient__safety='S'
+    ).count()
+    item2_risky_count = item2_ingredients.filter(
+        base_ingredient__status='completed',
+        base_ingredient__safety='R'
+    ).count()
 
     return render(request, 'item/comparison_page.html', {
         'item1': item1,
@@ -186,6 +221,7 @@ def comparison_page(request, item_id1, item_id2):
         'item2_safe_count': item2_safe_count,
         'item2_risky_count': item2_risky_count,
     })
+
 @login_required
 def edit_item(request, item_id):
     item = get_object_or_404(Item, pk=item_id)
@@ -195,11 +231,7 @@ def edit_item(request, item_id):
         if form.is_valid():
             form.save()
             for ingredient in item.ingredients.all():
-                safety, note = detect_safety(ingredient.name)
-                if ingredient.safety != safety or ingredient.note != note:
-                    ingredient.safety = safety
-                    ingredient.note = note
-                    ingredient.save()
+                analyze_base_ingredient(ingredient)
             clear_cache_for_detail(request, item_id)
             clear_cache_for_browse()
             messages.success(request, 'Item updated successfully!')
@@ -208,6 +240,7 @@ def edit_item(request, item_id):
         form = NewItemForm(instance=item)
 
     return render(request, 'item/edit_item.html', {'form': form, 'item': item})
+
 @login_required
 def remove_item(request, pk):
     item = get_object_or_404(Item, pk=pk)

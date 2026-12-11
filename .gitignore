@@ -48,6 +48,7 @@ sqlite_backup.json
 db_backup*.sqlite3
 *.dump
 *.bak
+*_backup.json
 
 # ==============================
 # Logs & temporary files
