@@ -87,7 +87,10 @@ class NewItemForm(forms.ModelForm):
             if alias:
                 base = alias.base_ingredient
             else:
-                base, _ = BaseIngredient.objects.get_or_create(name=name)
+                base, _ = BaseIngredient.objects.get_or_create(
+                    name__iexact=name,
+                    defaults={'name': name},
+                )
             
             ingredient = (
                 Ingredient.objects
