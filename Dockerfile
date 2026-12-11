@@ -18,11 +18,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Copy the entrypoint script into the container
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+
 # Copy the current directory contents into the container at /app
 COPY . .
 
 # Make port 8000 available to the world outside this container
 EXPOSE 8000
 
+
 # Run the application
-CMD ["sh", "-c", "python manage.py collectstatic --noinput && gunicorn skinc.wsgi:application --bind 0.0.0.0:${PORT:-8000} --worker-class gthread --workers 1 --threads 4 --timeout 120"]
+RUN chmod +x /app/docker-entrypoint.sh
+
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

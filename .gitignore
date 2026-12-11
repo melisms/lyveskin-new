@@ -92,3 +92,4 @@ dist/
 
 # Shell scripts
 *.sh
+!docker-entrypoint.sh
