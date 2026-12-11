@@ -39,5 +39,6 @@ jobs:
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DJANGO_SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
           DEBUG: "False"
         run: python manage.py run_ai_worker --once

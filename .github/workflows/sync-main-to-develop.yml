@@ -28,9 +28,20 @@ jobs:
         run: |
           git fetch origin main develop
 
+      
       - name: Check for actual changes from main to develop
         id: check
         run: |
+          read -r COMMIT PARENT1 PARENT2 <<< "$(git rev-list --parents -n 1 "$GITHUB_SHA")"
+
+          # Skip PR merges originating from develop.
+          if [ -n "$PARENT2" ] && git merge-base --is-ancestor "$PARENT2" origin/develop; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "This is a merge from develop to main. Skipping reverse sync."
+            exit 0
+          fi
+
+          # Check for actual content differences.
           if git diff --quiet origin/develop origin/main; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "Branches have identical content. No sync PR needed."
