@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 
 class Category(models.Model):
     name = models.CharField(max_length=200)
@@ -196,6 +197,13 @@ class AIAnalysisTask(models.Model):
                 fields=['status', 'available_at'],
                 name='ai_task_status_available_idx',
             ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['base_ingredient'],
+                condition=Q(status__in=['pending', 'processing']),
+                name='unique_pending_processing_task_per_base_ingredient'
+            )
         ]
 
     def __str__(self):
