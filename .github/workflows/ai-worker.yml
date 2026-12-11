@@ -38,6 +38,6 @@ jobs:
           AI_PROVIDER: ${{ secrets.AI_PROVIDER }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          DJANGO_SECRET_KEY: ${{ secrets.SECRET_KEY }}
           DEBUG: "False"
         run: python manage.py run_ai_worker --once
