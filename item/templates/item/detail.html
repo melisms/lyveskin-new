@@ -52,15 +52,22 @@
     <p style="margin-bottom: 20px; line-height: 1.6; font-size: 1rem;">
       <b>Ingredients:</b><br>
       {% for ingredient in ingredients %}
-        <span style="
-            {% if ingredient.safety == 'S' %}
-                color: green; font-weight: bold;
-            {% elif ingredient.safety == 'R' %}
-                color: darkred; font-weight: bold;
+        {% with base=ingredient.base_ingredient %}
+            {% if base and base.safety == 'S' %}
+                <span style="color: green; font-weight: 600;">
+                        {{ ingredient.name }}
+                </span>
+            {% elif base and base.safety == 'R' %}
+                <span style="color: darkred; font-weight: 600;">
+                    {{ ingredient.name }}
+                </span>
             {% else %}
-                color: black;
+                <span style="color: orange; font-weight: 600;">
+                    {{ ingredient.name }}
+                </span>
             {% endif %}
-        ">{{ ingredient.name }}</span>{% if not forloop.last %}, {% endif %}
+        {% endwith %}
+        {% if not forloop.last %}, {% endif %}
       {% endfor %}
     </p>
 

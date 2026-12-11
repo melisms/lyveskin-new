@@ -104,12 +104,17 @@
     new Chart(ctx{{ item.id }}, {
       type: 'doughnut',
       data: {
-          labels: ['Safe', 'Risky'],
+          labels: ['Safe', 'Risky', 'Neutral'],
           datasets: [{
-              data: [{{ item.safe_count|default:0 }}, {{ item.risky_count|default:0 }}],
+              data: [
+                {{ item.safe_count|default:0 }}, 
+                {{ item.risky_count|default:0 }},
+                {{ item.neutral_count|default:0 }}
+              ],
               backgroundColor: [
                   'rgba(76, 175, 80, 0.8)',
-                  'rgba(244, 67, 54, 0.8)'
+                  'rgba(244, 67, 54, 0.8)',
+                  'rgba(258, 193, 7, 0.7)'
               ],
               borderWidth: 0
           }]
