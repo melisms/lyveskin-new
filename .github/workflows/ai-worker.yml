@@ -36,8 +36,8 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           AI_PROVIDER: ${{ secrets.AI_PROVIDER }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_MODEL: ${{ secrets.GEMINI_MODEL }}
+          LLM_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DJANGO_SECRET_KEY: ${{ secrets.SECRET_KEY }}
           SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
           REDIS_URL: ${{ secrets.REDIS_URL }}
