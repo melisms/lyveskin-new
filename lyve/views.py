@@ -155,7 +155,9 @@ def ask_ollama(request):
         try:
             body = json.loads(request.body)
         except json.JSONDecodeError:
-            return JsonResponse({'answer': '[JSON Error] Invalid input.'})
+            return JsonResponse({
+                'answer': "I couldn't understand your message. Could you please try again?"
+            }, status=400)
 
         question = body.get('question', '').lower()
         words = question.split()
@@ -296,7 +298,7 @@ def ask_ollama(request):
                     for part in data.get("candidates", [{}])[0]
                     .get("content", {})
                     .get("parts", [])
-                ) or "No answer found."
+                ) or "I couldn't generate a response just now. Could you try asking again?"
             else:
                 response = requests.post(
                     OLLAMA_API_URL,
@@ -309,18 +311,44 @@ def ask_ollama(request):
                 )
                 response.raise_for_status()
                 data = response.json()
-                answer = data.get("response", "No answer found.")
-            
+                answer = data.get("response", "I couldn't generate a response just now. Could you try asking again?")
+        
+        except requests.exceptions.HTTPError as e:
+            status_code = e.response.status_code if e.response is not None else None
+
+            logging.getLogger(__name__).error(
+                "LLM HTTP error (status=%s): %s",
+                status_code,
+                e,
+                exc_info=True
+            )
+
+            if status_code == 429:
+                message = (
+                    "I'm receiving too many requests right now. "
+                    "Please try again a little later."
+                )
+            else:
+                message = (
+                    "I'm having a little trouble connecting right now. "
+                    "Please try again in a moment."
+                )
+
+            return JsonResponse({'answer': message})
+        
         except requests.exceptions.RequestException as e:
             logging.getLogger(__name__).error("LLM request failed: %s", e)
             return JsonResponse({
-                "answer": "[Request Error] Failed to connect to language model."
+                "answer": (
+                    "I'm having a little trouble connecting right now. "
+                    "Please try again in a moment."
+                )
             })
 
         except ValueError as e:
             logging.getLogger(__name__).error("LLM configuration error: %s", e)
             return JsonResponse({
-                "answer": "[Configuration Error] Language model is not configured."
+                "answer": "I'm temporarily unable to respond. Please try again later."
             })
         
         add_to_chat_history(request.session, question, answer)
@@ -329,5 +357,5 @@ def ask_ollama(request):
 
     except Exception as e:
         logging.getLogger(__name__).error("Unexpected error in ask_ollama", exc_info=True)
-        return JsonResponse({'answer': 'An internal error has occurred.'})
+        return JsonResponse({'answer': 'Something went wrong while processing your message. Please try again.'})
 
