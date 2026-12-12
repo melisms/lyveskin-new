@@ -65,6 +65,14 @@ class NewItemForm(forms.ModelForm):
             return item
         
         with transaction.atomic():
+            image = self.cleaned_data.get('image')
+            if not item.pk:
+                item.image = None
+                item.save()
+            
+            if image:
+                item.image = image
+            
             item.save()
             self.save_ingredients(item)
         
