@@ -11,6 +11,9 @@ class Category(models.Model):
     def __str__(self):
         return self.name
 
+def item_image_upload_to(instance, filename):
+    return f"items/{instance.pk}/{filename}"
+
 class Ingredient(models.Model):
     name = models.CharField(max_length=255)
     base_ingredient = models.ForeignKey('BaseIngredient', on_delete=models.SET_NULL, null=True, blank=True)
@@ -52,7 +55,7 @@ class Item(models.Model):
     category = models.ForeignKey(Category, on_delete=models.CASCADE)
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True, null=True)
-    image = models.ImageField(upload_to='items_images/', blank=True, null=True)
+    image = models.ImageField(upload_to=item_image_upload_to, blank=True, null=True)
     ingredients = models.ManyToManyField(Ingredient)
     brands = models.CharField(max_length=200, blank=True, null=True)
     skintype = models.CharField(max_length=200, blank=True, null=True)
