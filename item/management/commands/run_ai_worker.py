@@ -9,7 +9,7 @@ from django.db import DatabaseError, close_old_connections, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
-from ai.exceptions import AIConfigurationError
+from ai.exceptions import AIConfigurationError, AIRateLimitError
 from item.models import AIAnalysisTask, BaseIngredient
 from item.utils import detect_safety
 
@@ -37,16 +37,44 @@ class Command(BaseCommand):
             default=600,
             help="Seconds before a locked task can be recovered.",
         )
+        parser.add_argument(
+            "--drain",
+            action="store_true",
+            help="Process available tasks until the queue is empty.",
+        )
+        parser.add_argument(
+            "--max-runtime",
+            type=int,
+            default=480,
+            help="Maximum runtime in seconds for drain mode.",
+        )
 
     def handle(self, *args, **options):
         once = options["once"]
         poll_interval = max(1, options["poll_interval"])
         stale_after = max(60, options["stale_after"])
+        drain = options["drain"]
+        max_runtime = max(60, options["max_runtime"])
+        
+        if once and drain:
+            raise CommandError("--once and --drain cannot be used together.")
+        
+        deadline = time.monotonic() + max_runtime if drain else None
+        self.rate_limit_hit = False
+
+        if drain:
+            self.stdout.write(f"Drain mode enabled. Max runtime: {max_runtime}s.")
 
         self.stdout.write(self.style.SUCCESS("AI worker started."))
 
         try:
             while True:
+                if drain and time.monotonic() >= deadline:
+                    self.stdout.write(
+                        self.style.WARNING("Drain mode stopped: runtime limit reached.")
+                    )
+                    break
+                
                 close_old_connections()
 
                 try:
@@ -55,13 +83,24 @@ class Command(BaseCommand):
                     if claimed_task is not None:
                         task_id, lease_token = claimed_task
                         self.process_task(task_id, lease_token)
+                        
+                        if self.rate_limit_hit:
+                            self.stdout.write(
+                                self.style.WARNING(
+                                    "AI worker stopped: provider rate limit reached."
+                                )
+                            )
+                            break
 
-                    elif once:
+                    elif once or drain:
                         self.stdout.write("No available tasks.")
                         break
 
                     if once:
                         break
+                    
+                    if claimed_task is None:
+                        time.sleep(poll_interval)
                 
                 except DatabaseError as e:
                     logger.exception("Database error in AI worker loop.")
@@ -92,38 +131,64 @@ class Command(BaseCommand):
         lease_token = uuid4()
 
         with transaction.atomic():
-            task = (
-                AIAnalysisTask.objects
-                .select_for_update(skip_locked=True)
-                .filter(
-                    Q(
-                        status="pending",
-                        available_at__lte=now,
+            while True:
+                task = (
+                    AIAnalysisTask.objects
+                    .select_for_update(skip_locked=True)
+                    .filter(
+                        Q(
+                            status="pending",
+                            available_at__lte=now,
+                        )
+                        | Q(
+                            status="processing",
+                            locked_at__lte=stale_before,
+                        )
+                        | Q(
+                            status="processing",
+                            locked_at__isnull=True,
+                        )
                     )
-                    | Q(
-                        status="processing",
-                        locked_at__lte=stale_before,
-                    )
-                    | Q(
-                        status="processing",
-                        locked_at__isnull=True,
-                    )
+                    .order_by("created_at")
+                    .first()
                 )
-                .order_by("created_at")
-                .first()
-            )
 
-            if task is None:
-                return None
+                if task is None:
+                    return None
 
-            if task.attempts >= task.max_attempts:
-                task.status = "failed"
-                task.locked_at = None
-                task.lease_token = None
-                task.error = "Maximum attempts reached."
+                if task.attempts >= task.max_attempts:
+                    task.status = "failed"
+                    task.locked_at = None
+                    task.lease_token = None
+                    task.error = "Maximum attempts reached."
+                    task.save(
+                        update_fields=[
+                            "status",
+                            "locked_at",
+                            "error",
+                            "updated_at",
+                            "lease_token",
+                        ]
+                    )
+
+                    BaseIngredient.objects.filter(
+                        pk=task.base_ingredient_id
+                    ).update(
+                        status="failed",
+                        error="Maximum AI analysis attempts reached.",
+                    )
+
+                    continue  # Skip to the next iteration to claim another task
+
+                task.status = "processing"
+                task.attempts += 1
+                task.locked_at = now
+                task.lease_token = lease_token
+                task.error = ""
                 task.save(
                     update_fields=[
                         "status",
+                        "attempts",
                         "locked_at",
                         "error",
                         "updated_at",
@@ -134,37 +199,12 @@ class Command(BaseCommand):
                 BaseIngredient.objects.filter(
                     pk=task.base_ingredient_id
                 ).update(
-                    status="failed",
-                    error="Maximum AI analysis attempts reached.",
+                    status="processing",
+                    attempts=F("attempts") + 1,
+                    error="",
                 )
 
-                return None
-
-            task.status = "processing"
-            task.attempts += 1
-            task.locked_at = now
-            task.lease_token = lease_token
-            task.error = ""
-            task.save(
-                update_fields=[
-                    "status",
-                    "attempts",
-                    "locked_at",
-                    "error",
-                    "updated_at",
-                    "lease_token",
-                ]
-            )
-
-            BaseIngredient.objects.filter(
-                pk=task.base_ingredient_id
-            ).update(
-                status="processing",
-                attempts=F("attempts") + 1,
-                error="",
-            )
-
-            return task.pk, lease_token
+                return task.pk, lease_token
     
     def heartbeat(self, task_id, lease_token, stop_event, interval=30):
         """
@@ -298,6 +338,10 @@ class Command(BaseCommand):
             )
             raise
         
+        except AIRateLimitError as e:
+            self.fail_task(task, e, retry=True, lease_token=lease_token)
+            self.rate_limit_hit = True
+        
         except AIConfigurationError as exc:
             self.fail_task(task, exc, retry=False, lease_token=lease_token)
 
@@ -335,10 +379,16 @@ class Command(BaseCommand):
                 return
 
             if retry and current_task.attempts < current_task.max_attempts:
-                delay = min(
-                    60 * (2 ** (current_task.attempts - 1)),
-                    3600,
-                )
+                if (
+                    isinstance(error, AIRateLimitError)
+                    and error.retry_after is not None
+                ):
+                    delay = max(1, int(error.retry_after))
+                else:
+                    delay = min(
+                        60 * (2 ** (current_task.attempts - 1)),
+                        3600,
+                    )
                 
                 current_task.status = "pending"
                 current_task.available_at = now + timedelta(seconds=delay)

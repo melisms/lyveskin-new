@@ -1,8 +1,9 @@
 import logging
 import requests
-
+import re
 from django.conf import settings
-
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone
 from .exceptions import (
     AIRateLimitError,
     AIServiceUnavailableError,
@@ -63,14 +64,53 @@ class AIClient:
             
             if response.status_code == 429:
                 error_details = response.text[:1500]  # Limit to first 1500 characters
+                retry_after = None
                 
                 logger.warning(
                     "Gemini API rate limit response: %s",
                     error_details
                 )
                 
+                retry_header = response.headers.get("Retry-After")
+                if retry_header:
+                    try:
+                        retry_after = float(retry_header)
+                    except ValueError:
+                        try:
+                            retry_date = parsedate_to_datetime(retry_header)
+                            
+                            if retry_date.tzinfo is None:
+                                retry_date = retry_date.replace(tzinfo=timezone.utc)
+                                
+                            retry_after = (retry_date - datetime.now(timezone.utc)).total_seconds()
+                        except (TypeError, ValueError, OverflowError):
+                            retry_after = None
+                
+                if retry_after is None:
+                    try:
+                        err_msg = response.json().get("error", {}).get("message", "")
+                        match = re.search(
+                            r"retry\s+in\s+"
+                            r"(?:(\d+(?:\.\d+)?)h)?\s*"
+                            r"(?:(\d+(?:\.\d+)?)m)?\s*"
+                            r"(?:(\d+(?:\.\d+)?)s)?",
+                            err_msg,
+                            re.IGNORECASE,
+                        )
+                        if match:
+                            hours = float(match.group(1) or 0)
+                            minutes = float(match.group(2) or 0)
+                            seconds = float(match.group(3) or 0)
+                            retry_after = (hours * 3600 + minutes * 60 + seconds)
+                    except (ValueError, AttributeError, TypeError):
+                        retry_after = None
+                
+                if retry_after is not None:
+                    retry_after = max(1, int(retry_after))
+                
                 raise AIRateLimitError(
-                    "Gemini API rate limit exceeded."
+                    "Gemini API rate limit exceeded.",
+                    retry_after=retry_after
                 )
             
             if response.status_code == 503:

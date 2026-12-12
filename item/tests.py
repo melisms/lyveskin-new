@@ -1040,6 +1040,8 @@ class AIWorkerTests(TestCase):
                     once=True,
                     poll_interval=1,
                     stale_after=600,
+                    drain=False,
+                    max_runtime=480
                 )
 
     @patch("item.management.commands.run_ai_worker.close_old_connections")
@@ -1061,6 +1063,8 @@ class AIWorkerTests(TestCase):
                 once=False,
                 poll_interval=2,
                 stale_after=600,
+                drain=False,
+                max_runtime=480
             )
 
         self.assertEqual(mock_claim.call_count, 2)
@@ -1088,6 +1092,77 @@ class AIWorkerTests(TestCase):
             task_id,
             lease_token=None,
         )
+    
+    @patch("item.management.commands.run_ai_worker.detect_safety")
+    def test_rate_limit_schedules_retry_after(self, mock_detect):
+        """429 hatasında görev, sağlayıcının belirttiği süre ertelenmeli."""
+
+        from ai.exceptions import AIRateLimitError
+
+        retry_after = 7200
+
+        mock_detect.side_effect = AIRateLimitError(
+            "Gemini API rate limit exceeded.",
+            retry_after=retry_after,
+        )
+
+        task = self.create_task()
+
+        task_id, lease_token = self.command.claim_task(
+            stale_after=600
+        )
+
+        before = timezone.now()
+
+        self.command.process_task(task_id, lease_token)
+
+        after = timezone.now()
+
+        task.refresh_from_db()
+        self.base.refresh_from_db()
+
+        self.assertEqual(task.status, "pending")
+        self.assertIsNone(task.locked_at)
+        self.assertIsNone(task.lease_token)
+
+        self.assertGreaterEqual(
+            task.available_at,
+            before + timedelta(seconds=retry_after),
+        )
+        self.assertLessEqual(
+            task.available_at,
+            after + timedelta(seconds=retry_after),
+        )
+
+        self.assertEqual(self.base.status, "pending")
+        self.assertIn("AIRateLimitError", task.error)
+    
+    @patch("item.management.commands.run_ai_worker.close_old_connections")
+    def test_drain_stops_after_rate_limit(self, mock_close):
+        with patch.object(
+            self.command,
+            "claim_task",
+            return_value=(1, "lease-token"),
+        ) as mock_claim:
+            with patch.object(
+                self.command,
+                "process_task",
+                side_effect=lambda *_: setattr(
+                    self.command,
+                    "rate_limit_hit",
+                    True,
+                ),
+            ) as mock_process:
+                self.command.handle(
+                    once=False,
+                    poll_interval=1,
+                    stale_after=600,
+                    drain=True,
+                    max_runtime=480,
+                )
+
+        self.assertEqual(mock_claim.call_count, 1)
+        mock_process.assert_called_once_with(1, "lease-token")
 
 class BaseIngredientEnqueueTests(TestCase):
 

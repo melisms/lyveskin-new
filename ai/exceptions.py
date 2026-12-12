@@ -4,7 +4,10 @@ class AIError(Exception):
 
 class AIRateLimitError(AIError):
     """Exception raised when the AI service rate limit is exceeded."""
-    pass
+    
+    def __init__(self, message, retry_after=None):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 class AIServiceUnavailableError(AIError):
     """Exception raised when the AI service is unavailable."""
