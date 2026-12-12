@@ -13,17 +13,24 @@ class CloudinaryMediaStorage(Storage):
         return Path(name).with_suffix("").as_posix()
 
     def _save(self, name, content):
+        path = Path(name)
         public_id = self._public_id(name)
 
         if hasattr(content, "seek"):
             content.seek(0)
+            
+        upload_options = {
+            "public_id": public_id,
+            "overwrite": True,
+            "resource_type": "image",
+        }
+        
+        asset_folder = path.parent.as_posix()
+        
+        if asset_folder != ".":
+            upload_options["asset_folder"] = asset_folder
 
-        cloudinary.uploader.upload(
-            content,
-            public_id=public_id,
-            overwrite=True,
-            resource_type="image",
-        )
+        cloudinary.uploader.upload(content, **upload_options)
 
         return name
 
