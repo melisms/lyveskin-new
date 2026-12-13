@@ -24,7 +24,6 @@ from users import views as user_views
 from .views import health_check
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
     path('register/', user_views.register, name='register'),
     path('items/', include('item.urls'), name='items'),
     path('login/', auth_views.LoginView.as_view(template_name='users/login.html'), name='login'),
@@ -39,3 +38,8 @@ urlpatterns = [
     path("health/", health_check, name="health"),
 
     ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+if settings.DEBUG:
+    urlpatterns += [
+        path('admin/', admin.site.urls),
+    ]
