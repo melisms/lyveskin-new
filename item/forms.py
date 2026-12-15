@@ -6,14 +6,14 @@ class NewItemForm(forms.ModelForm):
     ingredients_text = forms.CharField(
         widget=forms.Textarea(attrs={'class': 'input-classes'}),
         required=False,
-        help_text="Enter ingredients separated by commas."
+        help_text="Enter ingredients separated by semicolons (;)."
     )
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         
         if self.instance.pk:
-            ingredients = ', '.join(
+            ingredients = '; '.join(
                 ing.name for ing in self.instance.ingredients.all()
             )
             self.initial['ingredients_text'] = ingredients
@@ -41,7 +41,7 @@ class NewItemForm(forms.ModelForm):
         names = []
         seen = set()
         
-        for raw_name in text.split(','):
+        for raw_name in text.replace('\n', ';').split(';'):
             name = ' '.join(raw_name.strip().split())
             
             if not name:
