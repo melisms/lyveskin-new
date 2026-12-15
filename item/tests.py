@@ -333,7 +333,7 @@ class ItemViewIntegrationTests(TestCase):
                 "category": self.category.id,
                 "name": "Test Moisturizer",
                 "brands": "Test Brand",
-                "ingredients_text": "Glycerin, Niacinamide",
+                "ingredients_text": "Glycerin; Niacinamide",
                 "description": "Test description",
                 "skintype": "All skin types",
             }
@@ -372,7 +372,7 @@ class ItemViewIntegrationTests(TestCase):
                 "category": self.category.id,
                 "name": "Updated Moisturizer",
                 "brands": "Updated Brand",
-                "ingredients_text": "Aqua, Glycerin",
+                "ingredients_text": "Aqua; Glycerin",
                 "description": "Updated description",
                 "skintype": "Dry skin",
             }
@@ -403,7 +403,7 @@ class ItemViewIntegrationTests(TestCase):
                 "category": self.category.id,
                 "name": "Queue Test Moisturizer",
                 "brands": "Queue Test Brand",
-                "ingredients_text": "Glycerin, Niacinamide",
+                "ingredients_text": "Glycerin; Niacinamide",
                 "description": "Queue test description",
                 "skintype": "All skin types",
             }
@@ -442,7 +442,7 @@ class ItemViewIntegrationTests(TestCase):
                 "category": self.category.id,
                 "name": "Queue Edit Moisturizer Updated",
                 "brands": "Queue Edit Brand",
-                "ingredients_text": "Aqua, Glycerin",
+                "ingredients_text": "Aqua; Glycerin",
                 "description": "Queue edit description",
                 "skintype": "Dry skin",
             }
