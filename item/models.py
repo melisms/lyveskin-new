@@ -17,26 +17,6 @@ def item_image_upload_to(instance, filename):
 class Ingredient(models.Model):
     name = models.CharField(max_length=255)
     base_ingredient = models.ForeignKey('BaseIngredient', on_delete=models.SET_NULL, null=True, blank=True)
-    safety = models.CharField(
-        choices=(('S', "Safe"),
-                ('N', "Neutral"),
-                ('R', "Risky"),
-                ),max_length=1,default='N',blank=True, null=True)
-    note = models.TextField(blank=True, null=True)
-    status = models.CharField(
-        max_length=20,
-        choices=[
-            ('pending', 'Pending'),
-            ('processing', 'Processing'),
-            ('completed', 'Completed'),
-            ('failed', 'Failed'),
-        ],
-        default='pending',
-        db_index=True,
-    )
-    attempts = models.PositiveSmallIntegerField(default=0)
-    last_analyzed_at = models.DateTimeField(null=True, blank=True)
-    error = models.TextField(blank=True, null=True)
 
     class Meta:
         ordering = ['name']

@@ -286,18 +286,33 @@
             <div class="ingredient-card">
                 <h3 class="ingredient-name">
                     {{ ingredient.name }}
-                    {% if ingredient.safety == 'S' %}
-                        <span class="icon legend-safe">&#127807;</span>
-                    {% elif ingredient.safety == 'R' %}
-                        <span class="icon legend-risky">&#127812;</span>
+
+                    {% if ingredient.base_ingredient and ingredient.base_ingredient.status == 'completed' %}
+                        {% if ingredient.base_ingredient.safety == 'S' %}
+                            <span class="icon legend-safe">&#127807;</span>
+                        {% elif ingredient.base_ingredient.safety == 'R' %}
+                            <span class="icon legend-risky">&#127812;</span>
+                        {% else %}
+                            <span class="icon legend-neutral">&#128528;</span>
+                        {% endif %}
                     {% else %}
                         <span class="icon legend-neutral">&#128528;</span>
                     {% endif %}
                 </h3>
                 <div class="ingredient-info">
-                    <span class="badge badge-{% if ingredient.safety == 'S' %}safe{% elif ingredient.safety == 'R' %}risky{% else %}neutral{% endif %}">
-                        {% if ingredient.safety == 'S' %}Safe{% elif ingredient.safety == 'R' %}Risky{% else %}Neutral{% endif %}
-                    </span>
+                    {% if ingredient.base_ingredient and ingredient.base_ingredient.status == 'completed' %}
+                        <span class="badge badge-{% if ingredient.base_ingredient.safety == 'S' %}safe{% elif ingredient.base_ingredient.safety == 'R' %}risky{% else %}neutral{% endif %}">
+                            {% if ingredient.base_ingredient.safety == 'S' %}
+                                Safe
+                            {% elif ingredient.base_ingredient.safety == 'R' %}
+                                Risky
+                            {% else %}
+                                Neutral
+                            {% endif %}
+                        </span>
+                    {% else %}
+                        <span class="badge badge-neutral">Not Analyzed</span>
+                    {% endif %}
                 </div>
             </div>
         {% empty %}

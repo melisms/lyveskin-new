@@ -40,7 +40,9 @@ def products(request):
 from django.core.paginator import Paginator
 @cache_page(cache_time)
 def ingredients(request):
-    ingredient_list = Ingredient.objects.all()
+    ingredient_list = Ingredient.objects.select_related(
+        'base_ingredient'
+    ).all()
 
     
     paginator = Paginator(ingredient_list, 100)  
@@ -55,14 +57,18 @@ def ingredients(request):
 
 @cache_page(cache_time)
 def ingredients_view(request, letter=None):
+    ingredients = Ingredient.objects.select_related(
+        'base_ingredient'
+    )
+    
     if letter:
-        ingredients = Ingredient.objects.filter(name__istartswith=letter.upper())
-    else:
-        ingredients = Ingredient.objects.all()
+        ingredients = ingredients.filter(name__istartswith=letter.upper())
 
-    return render(request, 'lyve/ingredients.html',
-            {'ingredients': ingredients, 'letter': letter
-            })
+    return render(request, 'lyve/ingredients.html', {
+        'ingredients': ingredients, 
+        'letter': letter
+    })
+
 @cache_page(cache_time)
 def compare(request):
     return render(request, "lyve/compare.html")
