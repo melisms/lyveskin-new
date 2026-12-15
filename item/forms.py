@@ -110,7 +110,6 @@ class NewItemForm(forms.ModelForm):
                 ingredient = Ingredient.objects.create(
                     name=name,
                     base_ingredient=base,
-                    status='pending',
                 )
             elif ingredient.base_ingredient_id != base.id:
                 ingredient.base_ingredient = base

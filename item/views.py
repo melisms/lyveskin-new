@@ -173,6 +173,15 @@ def compare_items(request):
             category = form.cleaned_data['category']
             item1 = form.cleaned_data['item1']
             item2 = form.cleaned_data['item2']
+            
+            item1 = Item.objects.prefetch_related(
+                'ingredients__base_ingredient'
+            ).get(pk=item1.pk)
+
+            item2 = Item.objects.prefetch_related(
+                'ingredients__base_ingredient'
+            ).get(pk=item2.pk)
+            
             clear_cache_for_comparison(request, item1.id, item2.id)
             
             # Get the ingredients for each item and count the safety levels
@@ -212,8 +221,14 @@ def compare_items(request):
 @cache_page(60 * 5)
 def comparison_page(request, item_id1, item_id2):
     # Retrieve the items from the database
-    item1 = get_object_or_404(Item, pk=item_id1)
-    item2 = get_object_or_404(Item, pk=item_id2)
+    item1 = get_object_or_404(
+        Item.objects.prefetch_related('ingredients__base_ingredient'),
+        pk=item_id1
+    )
+    item2 = get_object_or_404(
+        Item.objects.prefetch_related('ingredients__base_ingredient'),
+        pk=item_id2
+    )
 
     # Count the number of risky and safe ingredients for each item
     item1_ingredients = item1.ingredients.all()
