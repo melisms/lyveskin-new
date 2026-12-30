@@ -1,8 +1,15 @@
 from django import forms
 from django.db import transaction
 from .models import Item, Ingredient, Category, BaseIngredient, IngredientAlias
+from skinc.validators import validate_uploaded_image
 
 class NewItemForm(forms.ModelForm):
+    image = forms.ImageField(
+        required=False,
+        validators=[validate_uploaded_image],
+        help_text="Upload an image file (JPEG, PNG, WEBP) not exceeding 5 MB."
+    )
+    
     ingredients_text = forms.CharField(
         widget=forms.Textarea(attrs={'class': 'input-classes'}),
         required=False,
