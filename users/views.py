@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.messages import get_messages
 from django.contrib.auth import update_session_auth_hash, logout
 from .models import UserProfile
-from .forms import UserRegisterForm
+from .forms import UserRegisterForm, ProfilePictureForm
 from django.contrib.auth.decorators import login_required
 from item.models import Item
 from django.contrib.auth.models import User
@@ -135,12 +135,14 @@ def update_settings(request):
             messages.warning(request, "Please enter a new and different email.")
 
     elif form_type == 'profile_picture':
-        picture = request.FILES.get('profile_picture')
-        if picture:
-            profile.profile_picture = picture
-            profile.save()
+        picture = ProfilePictureForm(request.POST, request.FILES)
+        if picture.is_valid():
+            profile.profile_picture = picture.cleaned_data['profile_picture']
+            profile.save(update_fields=['profile_picture'])
             messages.success(request, 'Your profile photo has been updated.')
             clear_cache()
+        else:
+            messages.error(request, 'Invalid image. Please upload a valid image file.')
 
     elif form_type == 'change_password':
         current_password = request.POST.get('current_password')
