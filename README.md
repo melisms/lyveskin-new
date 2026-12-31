@@ -4,7 +4,21 @@
 
 Lyveskin helps users understand what is in their skincare products. Search for a product, compare ingredients across products, save personalized routines, and get an AI-generated safety assessment for every ingredient.
 
-**Live demo:** https://lyveskin.onrender.com
+<p align="center">
+  <a href="https://lyveskin.onrender.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)"
+      srcset="https://img.shields.io/badge/Live_Demo-LyveSkin-2ECC71?style=flat&labelColor=131A25&logo=render&logoColor=white">
+      <img src="https://img.shields.io/badge/Live_Demo-LyveSkin-2ECC71?style=flat&labelColor=FFFFFF&color=2ECC71&logo=render&logoColor=black" alt="Live Demo">
+    </picture>
+  </a>
+  <a href="https://stats.uptimerobot.com/S4MqkRKdPB?utm_source=status_badge&utm_medium=referral" target="_blank" rel="noopener">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://badge.uptimerobot.com/psp/b0a85f3e928573702d66c5606cebe9b2.svg?style=logo&theme=dark">
+      <img src="https://badge.uptimerobot.com/psp/b0a85f3e928573702d66c5606cebe9b2.svg?style=logo&theme=light" alt="LyveSkin">
+    </picture>
+  </a>
+</p>
 
 ---
 
